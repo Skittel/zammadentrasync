@@ -1,4 +1,27 @@
-<p>First check what would change, then apply it. The check itself changes nothing. The automatic synchronization on the Mapping tab does not have to be active.</p>
+<h2>Automatic synchronization</h2>
+<table class="settings-list" style="width: 100%;">
+  <thead><tr><th width="30%">Name<th width="70%">Value</thead>
+  <tbody>
+    <tr>
+      <td class="settings-list-row-control">Active
+      <td class="settings-list-row-control">
+        <div class="zammad-switch zammad-switch--small js-switch">
+          <input type="checkbox" id="skit-entra-sync-switch" <% if @enabled: %>checked<% end %>>
+          <label for="skit-entra-sync-switch"></label>
+        </div>
+    <tr>
+      <td class="settings-list-row-control">Interval
+      <td class="settings-list-control-cell">
+        <select class="form-control form-control--small" name="interval_minutes">
+        <% for minutes in @intervals: %>
+          <option value="<%= minutes %>" <% if minutes is @interval: %>selected<% end %>><%= @intervalLabel(minutes) %></option>
+        <% end %>
+        </select>
+  </tbody>
+</table>
+
+<h2>Check and apply once</h2>
+<p>First check what would change, then apply it. The check itself changes nothing. The automatic synchronization does not have to be active.</p>
 <p><button type="button" class="btn btn--primary js-check">Check for changes</button></p>
 <% if @result: %>
   <% for violation in @result.violations: %>
@@ -13,12 +36,12 @@
       <div class="alert alert--success" role="alert">Entra matches the current access. Nobody gains or loses access.</div>
     <% else: %>
       <h2>Access changes (<%= @changed.length %>)</h2>
-      <%- App.view('integration/skit_entra_sync/users')(users: @changed, describe: @describe) %>
+      <%- App.view('integration/skit_entra_sync/users')(users: @changed, summary: @summary) %>
     <% end %>
     <% if !_.isEmpty(@converted): %>
       <h2>Same access, only converted (<%= @converted.length %>)</h2>
       <p>These users keep exactly the same access. Their direct permissions are replaced by the synchronization.</p>
-      <%- App.view('integration/skit_entra_sync/users')(users: @converted, describe: @describe) %>
+      <%- App.view('integration/skit_entra_sync/users')(users: @converted, summary: @summary) %>
     <% end %>
     <% if !@blocked: %>
       <p><% if @enabled: %>The automatic synchronization is active and continues with this mapping.<% else: %>The automatic synchronization is off. The changes are applied once, later changes in Entra are not.<% end %></p>

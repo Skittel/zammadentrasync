@@ -34,13 +34,6 @@ module SkitEntraSync
       end}"
     end
 
-    def self.label(access)
-      return if access.empty?
-
-      SkitEntraSync::LEVELS.each { |level, verbs| return level.upcase if access.sort == verbs.sort }
-      access.include?('full') ? 'RW' : "Custom (#{access.sort.join(', ')})"
-    end
-
     private
 
     def group_section(group)
@@ -50,7 +43,7 @@ module SkitEntraSync
 
       rows = User.where(id: ids, active: true).sort_by { |user| user.fullname.downcase }.map do |user|
         entry = current[user.id] || { access: [], sources: [] }
-        row(user, access: self.class.label(entry[:access].uniq), sources: entry[:sources].uniq.sort, entra_access: wanted[object_ids[user.id]]&.upcase, mapped: wanted_known?(group.id))
+        row(user, access: SkitEntraSync.access_label(entry[:access].uniq), sources: entry[:sources].uniq.sort, entra_access: wanted[object_ids[user.id]]&.upcase, mapped: wanted_known?(group.id))
       end
 
       Section.new(id: group.id, name: group.name, mapped: wanted_known?(group.id), rows:)

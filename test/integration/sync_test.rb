@@ -154,6 +154,17 @@ class SyncIntegrationTest < Minitest::Test
     assert_equal ['Customer'], role_names(ben)
   end
 
+  def test_log_shows_real_changes_first
+    user('anna', roles: %w[Agent], access: { @other.id => 'full' })
+    map(@sales, 'rw', E[:a], 'anna')
+    map(@other, 'rw', E[:b], 'anna')
+    run  = approve
+    rows = run.events.first.data.deep_symbolize_keys[:transitions]
+
+    assert_equal [[@sales.name, 'none', 'RW', 'gains', 'SG rw'], [@other.name, 'RW', 'RW', 'same', 'SG rw']],
+                 rows.map { |item| item.values_at(:name, :before, :after, :effect, :entra_group) }
+  end
+
   def test_outdated_check_is_rejected_even_if_the_mapping_is_approved
     user('anna')
     ben = user('ben')
@@ -384,13 +395,14 @@ class ApiIntegrationTest < Minitest::Test
 
     assert_equal 200, call(@admin, :put, '/connection', { tenant_id: SyncIntegrationTest::TENANT, client_id: SyncIntegrationTest::APP }).status
     assert_equal 200, call(@admin, :post, '/certificate', {}).status
-    response = call(@admin, :put, '/mappings', { interval_minutes: 30, admin_group: nil, groups: [{ id: @group.id, rw: entra, ro: nil }] })
+    response = call(@admin, :put, '/mappings', { admin_group: nil, groups: [{ id: @group.id, rw: entra, ro: nil }] })
 
     assert_equal 200, response.status, response.body
     data = JSON.parse(response.body)
     row  = data['groups'].find { |item| item['id'] == @group.id }
 
     assert_equal [entra[:id], nil], [row.dig('rw', 'id'), row['ro']]
+    assert_equal 200, call(@admin, :put, '/state', { interval_minutes: 30 }).status
     assert_equal 1800, Scheduler.find_by(method: 'SkitEntraSync::Synchronizer.scheduled_run').period
     refute_match %r{PRIVATE|private_key}, response.body
     download = call(@admin, :get, '/certificate')
@@ -412,7 +424,7 @@ class ApiIntegrationTest < Minitest::Test
 
   def test_invalid_input_is_rejected
     assert_equal 422, call(@admin, :put, '/connection', { tenant_id: 'common', client_id: 'x' }).status
-    assert_equal 422, call(@admin, :put, '/mappings', { interval_minutes: 1, groups: [] }).status
+    assert_equal 422, call(@admin, :put, '/state', { interval_minutes: 1, enabled: true }).status
     Setting.set('skit_entra_sync_integration', true)
     assert_equal 422, call(@admin, :post, '/sync', {}).status
   end

@@ -1,12 +1,12 @@
 <table class="settings-list" style="width: 100%;">
-  <thead><tr><th width="35%">User<th width="50%">Changes<th width="15%">Notice</thead>
+  <thead><tr><th width="30%">User<th width="45%">Access today → afterwards<th width="25%">Summary</thead>
   <tbody>
   <% for user in @users: %>
     <tr>
       <td class="settings-list-row-control"><%= user.name %><br><small><%= user.login %></small>
-      <td class="settings-list-row-control"><%- App.view('integration/skit_entra_sync/changes')(changes: user.changes, describe: @describe) %>
+      <td class="settings-list-row-control"><%- App.view('integration/skit_entra_sync/transitions')(transitions: user.transitions) %>
       <td class="settings-list-row-control">
-        <% if user.revoked: %><div>loses access</div><% end %>
+        <% for item in @summary(user): %><div <% if item.loss: %>style="color: #c73b3b;"<% end %>><%= item.text %></div><% end %>
         <% if _.contains(user.notices, 'inactive'): %><div>inactive account</div><% end %>
         <% if _.contains(user.notices, 'other_access'): %><div>keeps access through other roles</div><% end %>
         <% if _.contains(user.notices, 'ambiguous_identity'): %><div>Microsoft account linked more than once, skipped</div><% end %>

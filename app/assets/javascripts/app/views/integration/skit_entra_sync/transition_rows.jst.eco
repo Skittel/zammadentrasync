@@ -1,0 +1,3 @@
+<% for item in @items: %>
+  <div><%= item.name %>: <%= item.before %> → <strong <% if item.effect is 'loses': %>style="color: #c73b3b;"<% end %>><%= item.after %></strong><% if item.entra_group: %> <small>via <%= item.entra_group %></small><% end %></div>
+<% end %>

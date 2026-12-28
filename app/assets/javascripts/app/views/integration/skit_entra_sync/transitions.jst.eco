@@ -1,0 +1,11 @@
+<% changed = _.reject(@transitions, (item) -> item.effect is 'same') %>
+<% same = _.where(@transitions, effect: 'same') %>
+<% if changed.length: %>
+  <%- App.view('integration/skit_entra_sync/transition_rows')(items: changed) %>
+<% end %>
+<% if same.length: %>
+  <details>
+    <summary style="display: list-item; cursor: pointer;"><%= same.length %> <%= if same.length is 1 then 'group' else 'groups' %> with unchanged access</summary>
+    <%- App.view('integration/skit_entra_sync/transition_rows')(items: same) %>
+  </details>
+<% end %>

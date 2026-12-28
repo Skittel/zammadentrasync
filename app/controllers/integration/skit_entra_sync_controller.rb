@@ -27,10 +27,12 @@ class Integration::SkitEntraSyncController < ApplicationController
     }
   end
 
+  # Switch and interval of the automatic synchronization, both are optional.
   def update_state
-    enabled = ActiveModel::Type::Boolean.new.cast(params.fetch(:enabled)) == true
-    Setting.set('skit_entra_sync_integration', enabled)
-    scheduler.update!(active: enabled, status: nil, error_message: nil)
+    SkitEntraSync::Connection.transaction do
+      update_interval(params[:interval_minutes].to_i) if params.key?(:interval_minutes)
+      update_enabled(ActiveModel::Type::Boolean.new.cast(params[:enabled]) == true) if params.key?(:enabled)
+    end
     show
   end
 
@@ -58,7 +60,7 @@ class Integration::SkitEntraSyncController < ApplicationController
 
   def update_mappings
     SkitEntraSync::Connection.transaction do
-      update_options
+      update_admin_group
       params.fetch(:groups, []).each do |row|
         group = Group.find(row[:id])
         SkitEntraSync::LEVELS.each_key { |level| update_mapping(group, level, row[level]) }
@@ -87,7 +89,7 @@ class Integration::SkitEntraSyncController < ApplicationController
       pending_count: result.pending_count,
       user_count:    result.plans.count(&:linked),
       users:         named(result.plans.select { |plan| plan.changed? || plan.notices.include?('ambiguous_identity') }) do |plan|
-        { changes: with_group_names(plan.changes), notices: plan.notices, revoked: plan.revoked?, access_changed: plan.access_changed? }
+        { transitions: SkitEntraSync::Synchronizer.name_transitions(plan.transitions), notices: plan.notices, revoked: plan.revoked?, access_changed: plan.access_changed? }
       end,
     }
   end
@@ -121,14 +123,18 @@ class Integration::SkitEntraSyncController < ApplicationController
     Scheduler.find_by!(method: 'SkitEntraSync::Synchronizer.scheduled_run')
   end
 
-  def update_options
-    connection = SkitEntraSync::Connection.current
-    connection.update!(
-      interval_minutes: params.require(:interval_minutes).to_i,
-      admin_group_id:   params.dig(:admin_group, :id).presence,
-      admin_group_name: params.dig(:admin_group, :name).presence
-    )
-    scheduler.update!(period: connection.interval_minutes.minutes)
+  def update_enabled(enabled)
+    Setting.set('skit_entra_sync_integration', enabled)
+    scheduler.update!(active: enabled, status: nil, error_message: nil)
+  end
+
+  def update_interval(minutes)
+    SkitEntraSync::Connection.current.update!(interval_minutes: minutes)
+    scheduler.update!(period: minutes.minutes)
+  end
+
+  def update_admin_group
+    SkitEntraSync::Connection.current.update!(admin_group_id: params.dig(:admin_group, :id).presence, admin_group_name: params.dig(:admin_group, :name).presence)
   end
 
   def update_mapping(group, level, entra_group)
@@ -154,10 +160,5 @@ class Integration::SkitEntraSyncController < ApplicationController
       user = users[item.user_id]
       { user_id: item.user_id, name: user&.fullname || "User #{item.user_id}", login: user&.login, **yield(item) }
     end
-  end
-
-  def with_group_names(changes)
-    @group_names ||= Group.pluck(:id, :name).to_h
-    changes.map { |change| change.merge(group: @group_names[change[:group_id]]) }
   end
 end

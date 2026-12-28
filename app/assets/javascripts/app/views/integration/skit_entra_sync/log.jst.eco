@@ -19,7 +19,7 @@
           <td class="settings-list-row-control">
           <td class="settings-list-row-control"><%= event.status %>
           <td class="settings-list-row-control"><%= event.name %><br><small><%= event.login %></small>
-          <td class="settings-list-row-control"><%- App.view('integration/skit_entra_sync/changes')(changes: event.changes, describe: @describe) %><% if event.message: %><%= event.message %><% end %>
+          <td class="settings-list-row-control"><% if event.transitions: %><%- App.view('integration/skit_entra_sync/transitions')(transitions: event.transitions) %><% else: %><%- App.view('integration/skit_entra_sync/changes')(changes: event.changes, describe: @describe) %><% end %><% if event.message: %><%= event.message %><% end %>
       <% end %>
     <% end %>
     </tbody>

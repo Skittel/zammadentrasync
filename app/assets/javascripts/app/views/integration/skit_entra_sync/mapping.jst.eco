@@ -1,26 +1,4 @@
 <form>
-  <h2>Synchronization</h2>
-  <table class="settings-list" style="width: 100%;">
-    <thead><tr><th width="30%">Name<th width="70%">Value</thead>
-    <tbody>
-      <tr>
-        <td class="settings-list-row-control">Automatic synchronization
-        <td class="settings-list-row-control">
-          <div class="zammad-switch zammad-switch--small js-switch">
-            <input type="checkbox" id="skit-entra-sync-switch" <% if @state.enabled: %>checked<% end %>>
-            <label for="skit-entra-sync-switch"></label>
-          </div>
-      <tr>
-        <td class="settings-list-row-control">Interval
-        <td class="settings-list-control-cell">
-          <select class="form-control form-control--small" name="interval_minutes">
-          <% for minutes in @state.intervals: %>
-            <option value="<%= minutes %>" <% if minutes is @state.connection.interval_minutes: %>selected<% end %>><%= @intervalLabel(minutes) %></option>
-          <% end %>
-          </select>
-    </tbody>
-  </table>
-
   <h2>Groups</h2>
   <% if !@groupsLoaded: %>
     <div class="alert alert--info" role="alert">The Entra groups are not loaded yet. Please set up and test the connection. <a href="#" class="js-reload">Load groups</a></div>

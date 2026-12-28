@@ -52,6 +52,30 @@ class PlannerTest < Minitest::Test
     refute_predicate plan([map(SALES, 'rw')], user(agent: true, direct: { UNMAPPED => ['read'] })), :changed?
   end
 
+  def test_transitions_compare_access_per_group
+    result = plan([map(SALES, 'rw', 'u1'), map(ACCOUNTING, 'ro', 'u1')], user(agent: true, direct: { SALES => ['full'] }))
+
+    assert_equal [[SALES, 'RW', 'RW', 'same'], [ACCOUNTING, 'none', 'RO', 'gains']],
+                 result.transitions.map { |item| item.values_at(:group_id, :before, :after, :effect) }
+    assert_equal [%w[RW RO loses]], transitions([map(SALES, 'ro', 'u1')], ['full'])
+    assert_equal [%w[RO RW gains]], transitions([map(SALES, 'rw', 'u1')], %w[read overview])
+    assert_equal [['Custom (change, read)', 'RO', 'loses']], transitions([map(SALES, 'ro', 'u1')], %w[read change])
+  end
+
+  def transitions(mappings, direct)
+    result = plan(mappings, user(agent: true, direct: { SALES => direct }))
+
+    assert_equal result.transitions.any? { |item| item[:effect] == 'loses' }, result.revoked?
+    result.transitions.map { |item| item.values_at(:before, :after, :effect) }
+  end
+
+  def test_transitions_show_lost_roles
+    result = plan([map(SALES, 'rw')], user(agent: true, admin: true, direct: { SALES => ['full'] }), admins: [])
+
+    assert_equal [%w[admin yes no loses], %w[agent yes no loses], %w[group RW none loses]],
+                 result.transitions.map { |item| item.values_at(:type, :before, :after, :effect) }
+  end
+
   def test_t15_access_through_other_roles_keeps_agent_and_is_reported
     result = plan([map(SALES, 'rw')], user(agent: true, grants: [[SALES, 'rw']], other: true))
 

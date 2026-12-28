@@ -2,7 +2,7 @@
 
 # Synchronizes Microsoft Entra ID security group memberships to Zammad permissions.
 module SkitEntraSync
-  VERSION = '0.0.7'
+  VERSION = '0.0.8'
 
   # Access given to a Zammad ticket group. RW wins if a user is in both groups.
   LEVELS = {
@@ -18,5 +18,14 @@ module SkitEntraSync
 
   def self.table_name_prefix
     'skit_entra_sync_'
+  end
+
+  # Short name of a list of Zammad permissions, nil if there is no access.
+  def self.access_label(access)
+    return if access.empty?
+    return 'RW' if access.include?('full')
+
+    LEVELS.each { |level, verbs| return level.upcase if access.sort == verbs.sort }
+    "Custom (#{access.sort.join(', ')})"
   end
 end

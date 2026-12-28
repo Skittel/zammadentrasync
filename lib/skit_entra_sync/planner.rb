@@ -42,12 +42,22 @@ module SkitEntraSync
         ]
       end
 
+      # What the user can do before and after, one entry for each role or ticket group:
+      # [{ type:, group_id:, before:, after:, effect: 'gains' / 'loses' / 'same' }, ...]
+      def transitions
+        flags  = [['admin', before.admin, after.admin], ['agent', before.agent, after.agent]].reject { |_, was, now| was == now }
+        groups = changes.filter_map { |change| change[:group_id] }.uniq.sort
+
+        flags.map { |type, was, now| { type:, before: was ? 'yes' : 'no', after: now ? 'yes' : 'no', effect: now ? 'gains' : 'loses' } } +
+          groups.map { |id| { type: 'group', group_id: id, before: label(before, id), after: label(after, id), effect: effect(id) } }
+      end
+
       # True if the user can do less than before, not if a direct permission
       # is merely replaced by an equal one.
       def revoked?
         return true if (before.admin && !after.admin) || (before.agent && !after.agent)
 
-        (before.grants.map(&:first) | before.direct.keys).any? { |id| rank(before, id) > rank(after, id) }
+        group_ids.any? { |id| effect(id) == 'loses' }
       end
 
       # False if permissions are only converted, e.g. from a direct permission
@@ -55,12 +65,12 @@ module SkitEntraSync
       def access_changed?
         return true if before.admin != after.admin || before.agent != after.agent
 
-        (group_ids(before) | group_ids(after)).any? { |id| access(before, id) != access(after, id) }
+        group_ids.any? { |id| effect(id) != 'same' }
       end
 
       private
 
-      def group_ids(state) = state.grants.map(&:first) | state.direct.keys
+      def group_ids = [before, after].flat_map { |state| state.grants.map(&:first) | state.direct.keys }.uniq
 
       # Permissions for ticket groups have no effect for users who are not agents.
       def effective?(state) = state.agent || state.grants.any? || other_agent
@@ -72,17 +82,18 @@ module SkitEntraSync
         verbs.include?('full') ? ['full'] : verbs.sort
       end
 
-      def flag_change(type, was, now)
-        was == now ? [] : [{ type:, action: now ? 'add' : 'remove' }]
+      def effect(group_id)
+        was = access(before, group_id)
+        now = access(after, group_id)
+        return 'same' if was == now
+
+        now == ['full'] || (was - now).empty? ? 'gains' : 'loses'
       end
 
-      def rank(state, group_id)
-        return 0 if !effective?(state)
+      def label(state, group_id) = SkitEntraSync.access_label(access(state, group_id)) || 'none'
 
-        levels = state.grants.filter_map { |id, level| level if id == group_id }
-        access = state.direct[group_id].to_a
-        levels << (access.include?('full') ? 'rw' : 'ro') if access.any?
-        levels.map { |level| RANK.fetch(level) }.max || 0
+      def flag_change(type, was, now)
+        was == now ? [] : [{ type:, action: now ? 'add' : 'remove' }]
       end
     end
 

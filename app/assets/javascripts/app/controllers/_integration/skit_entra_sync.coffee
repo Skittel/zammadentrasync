@@ -128,7 +128,6 @@ class ConnectionTab extends App.Controller
 
 class MappingTab extends App.Controller
   events:
-    'change .js-switch input': 'toggle'
     'submit form':             'save'
     'click .js-reload':        'reload'
     'input .js-filter':        'applyFilter'
@@ -164,7 +163,6 @@ class MappingTab extends App.Controller
       groupsLoaded: !!@parent.entraGroups
       filter:       @filter || ''
       entraOptions:  @entraOptions
-      intervalLabel: @intervalLabel
     )
     @showFilterCount()
 
@@ -200,18 +198,6 @@ class MappingTab extends App.Controller
   ignoreEnter: (e) ->
     e.preventDefault() if e.key is 'Enter'
 
-  intervalLabel: (minutes) ->
-    return "#{minutes} minutes" if minutes < 60
-    return '1 hour' if minutes is 60
-    "#{minutes / 60} hours"
-
-  toggle: (e) =>
-    enabled = $(e.currentTarget).prop('checked')
-    @parent.request('PUT', '/state', { enabled: enabled }, (data) =>
-      @parent.state.enabled = data.enabled
-      @parent.success(if data.enabled then 'Synchronization activated.' else 'Synchronization deactivated. Existing access is kept.')
-    )
-
   selected: (select) =>
     id = select.val()
     return null if !id
@@ -221,7 +207,6 @@ class MappingTab extends App.Controller
   save: (e) =>
     e.preventDefault()
     data =
-      interval_minutes: @$('[name=interval_minutes]').val()
       admin_group:      @selected(@$('[name=admin_group]'))
       groups:           _.map(@$('.js-group'), (row) =>
         id: $(row).data('id')
@@ -277,8 +262,10 @@ class AccessTab extends App.Controller
 # Shows the changes first. Only a plan that was shown can be applied.
 class SynchronizeTab extends App.Controller
   events:
-    'click .js-check': 'check'
-    'click .js-apply': 'confirm'
+    'change .js-switch input':        'toggle'
+    'change [name=interval_minutes]': 'saveInterval'
+    'click .js-check':                'check'
+    'click .js-apply':                'confirm'
 
   constructor: ->
     super
@@ -290,15 +277,50 @@ class SynchronizeTab extends App.Controller
     @render()
 
   render: =>
-    users = @result?.users || []
+    # Users who lose something come first.
+    users = _.sortBy(@result?.users || [], (user) -> "#{if user.revoked then 0 else 1}#{user.name.toLowerCase()}")
     @html App.view('integration/skit_entra_sync/synchronize')(
       result:    @result
       changed:   _.filter(users, (user) -> user.access_changed || _.contains(user.notices, 'ambiguous_identity'))
-      converted: _.filter(users, (user) -> !user.access_changed && !_.isEmpty(user.changes))
+      converted: _.filter(users, (user) -> !user.access_changed && !_.isEmpty(user.transitions))
       enabled:   @parent.state.enabled
+      intervals: @parent.state.intervals
+      interval:  @parent.state.connection.interval_minutes
+      intervalLabel: @intervalLabel
       blocked:   @result && _.some(@result.violations, (item) -> !item.approvable)
-      describe:  SkitEntraSync.describe
+      summary:   @summary
     )
+
+  intervalLabel: (minutes) ->
+    return "#{minutes} minutes" if minutes < 60
+    return '1 hour' if minutes is 60
+    "#{minutes / 60} hours"
+
+  toggle: (e) =>
+    @saveState({ enabled: $(e.currentTarget).prop('checked') }, (data) ->
+      if data.enabled then 'Synchronization activated.' else 'Synchronization deactivated. Existing access is kept.'
+    )
+
+  saveInterval: (e) =>
+    @saveState({ interval_minutes: $(e.currentTarget).val() }, -> 'Interval saved.')
+
+  # Rendering again also restores the shown values if the request has failed.
+  saveState: (params, message) =>
+    @parent.request('PUT', '/state', params, (data) =>
+      @parent.state = data
+      @parent.success(message(data))
+    , @render)
+
+  summary: (user) ->
+    items = []
+    for item in user.transitions when item.type isnt 'group'
+      loss = item.effect is 'loses'
+      items.push { loss: loss, text: "#{if loss then 'loses' else 'gets'} the #{item.name}" }
+    for effect, text of { loses: 'less access in', gains: 'more access in' }
+      count = _.where(user.transitions, type: 'group', effect: effect).length
+      items.push { loss: effect is 'loses', text: "#{text} #{count} #{if count is 1 then 'group' else 'groups'}" } if count
+    items.push { loss: false, text: 'no change in access' } if _.isEmpty(items) && !_.isEmpty(user.transitions)
+    items
 
   check: (e) =>
     e.preventDefault()
@@ -310,7 +332,7 @@ class SynchronizeTab extends App.Controller
 
   confirm: (e) =>
     e.preventDefault()
-    users   = _.filter(@result.users, (user) -> !_.isEmpty(user.changes))
+    users   = _.filter(@result.users, (user) -> !_.isEmpty(user.transitions))
     revoked = _.where(users, revoked: true)
     new App.ControllerConfirm(
       message:   "Apply the changes now? Users changed: #{users.length}. Users losing access: #{revoked.length}."
@@ -347,6 +369,7 @@ class LogTab extends App.Controller
       @html App.view('integration/skit_entra_sync/log')(runs: runs, all: @all, describe: SkitEntraSync.describe)
     )
 
+# Only for log entries written before version 0.0.8.
 SkitEntraSync.describe = (change) ->
   add = change.action is 'add'
   switch change.type

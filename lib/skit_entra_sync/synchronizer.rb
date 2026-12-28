@@ -18,6 +18,14 @@ module SkitEntraSync
       Rails.logger.error "SkitEntraSync: #{e.class}: #{e.message}"
     end
 
+    # Adds the names shown to administrators, sorted by name with real changes first.
+    def self.name_transitions(transitions)
+      names = Group.where(id: transitions.pluck(:group_id)).pluck(:id, :name).to_h
+      transitions
+        .map { |item| { name: { 'admin' => 'Admin role', 'agent' => 'Agent role' }[item[:type]] || names[item[:group_id]] || "Group #{item[:group_id]}", **item } }
+        .sort_by { |item| [item[:effect] == 'same' ? 1 : 0, item[:type] == 'group' ? 1 : 0, item[:name].downcase] }
+    end
+
     def initialize(connection: Connection.current, client: nil, adapter: ZammadAdapter.new)
       @connection = connection
       @client     = client
@@ -118,7 +126,9 @@ module SkitEntraSync
     # Group names are stored, because the mapping may change later.
     def log(record, plan, status, message = nil)
       changes = plan.changes.map { |change| change.merge(group: Group.find_by(id: change[:group_id])&.name, entra_group: entra_group_name(change)) }
-      record.events.create!(user_id: plan.user_id, status:, data: { changes:, message: })
+      sources = changes.select { |change| change[:action] == 'add' }.to_h { |change| [[change[:type], change[:group_id]], change[:entra_group]] }
+      transitions = self.class.name_transitions(plan.transitions).map { |item| item.merge(entra_group: sources[[item[:type], item[:group_id]]]).compact }
+      record.events.create!(user_id: plan.user_id, status:, data: { changes:, transitions:, message: })
       status
     end
 
