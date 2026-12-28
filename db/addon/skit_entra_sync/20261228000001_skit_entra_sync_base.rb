@@ -66,7 +66,9 @@ class SkitEntraSyncBase < ActiveRecord::Migration[8.0]
       method:        'SkitEntraSync::Synchronizer.scheduled_run',
       period:        15.minutes,
       prio:          2,
-      active:        true,
+      # Activated together with the synchronization. Until Zammad is restarted, the
+      # running scheduler does not know this package and would disable the job.
+      active:        false,
       updated_by_id: 1,
       created_by_id: 1
     )

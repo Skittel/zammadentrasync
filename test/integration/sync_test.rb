@@ -371,6 +371,16 @@ class ApiIntegrationTest < Minitest::Test
     assert_equal 200, call(@admin, :get, '/runs').status
   end
 
+  def test_switch_controls_the_scheduler_and_repairs_a_failed_job
+    job = Scheduler.find_by(method: 'SkitEntraSync::Synchronizer.scheduled_run')
+    job.update!(active: false, status: 'error', error_message: 'failed')
+
+    assert_equal 200, call(@admin, :put, '/state', { enabled: true }).status
+    assert_equal [true, nil], job.reload.slice(:active, :status).values
+    assert_equal 200, call(@admin, :put, '/state', { enabled: false }).status
+    refute job.reload.active
+  end
+
   def test_invalid_input_is_rejected
     assert_equal 422, call(@admin, :put, '/connection', { tenant_id: 'common', client_id: 'x' }).status
     assert_equal 422, call(@admin, :put, '/mappings', { interval_minutes: 1, groups: [] }).status

@@ -28,7 +28,9 @@ class Integration::SkitEntraSyncController < ApplicationController
   end
 
   def update_state
-    Setting.set('skit_entra_sync_integration', ActiveModel::Type::Boolean.new.cast(params.require(:enabled)) == true)
+    enabled = ActiveModel::Type::Boolean.new.cast(params.fetch(:enabled)) == true
+    Setting.set('skit_entra_sync_integration', enabled)
+    scheduler.update!(active: enabled, status: nil, error_message: nil)
     show
   end
 
@@ -114,6 +116,10 @@ class Integration::SkitEntraSyncController < ApplicationController
     SkitEntraSync::AccessReport.new
   end
 
+  def scheduler
+    Scheduler.find_by!(method: 'SkitEntraSync::Synchronizer.scheduled_run')
+  end
+
   def update_options
     connection = SkitEntraSync::Connection.current
     connection.update!(
@@ -121,7 +127,7 @@ class Integration::SkitEntraSyncController < ApplicationController
       admin_group_id:   params.dig(:admin_group, :id).presence,
       admin_group_name: params.dig(:admin_group, :name).presence
     )
-    Scheduler.find_by(method: 'SkitEntraSync::Synchronizer.scheduled_run')&.update!(period: connection.interval_minutes.minutes)
+    scheduler.update!(period: connection.interval_minutes.minutes)
   end
 
   def update_mapping(group, level, entra_group)
