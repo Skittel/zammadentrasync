@@ -32,5 +32,6 @@
 <% end %>
 
 <h2>3. Test</h2>
+<p>After uploading the certificate, wait 2–3 minutes before testing. Microsoft needs this time to activate it. Until then, the test may fail with "certificate … is not registered on application" (AADSTS700027).</p>
 <p><button type="button" class="btn btn--primary js-test" <% if !@connection.certificate || !@connection.client_id || !@connection.tenant_id: %>disabled<% end %>>Test connection</button></p>
 <div class="js-testResult"></div>
