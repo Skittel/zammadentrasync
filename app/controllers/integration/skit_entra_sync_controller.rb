@@ -92,10 +92,11 @@ class Integration::SkitEntraSyncController < ApplicationController
     }
   end
 
+  # Applies a checked plan once, independent of the automatic synchronization.
   def sync
-    raise SkitEntraSync::Error, 'Please activate the synchronization first.' if !Setting.get('skit_entra_sync_integration')
+    raise SkitEntraSync::Error, 'Please check the changes first.' if params[:digest].blank?
 
-    run = SkitEntraSync::Synchronizer.new.run(trigger: 'manual', approved_digest: params[:digest].presence, user_id: current_user.id)
+    run = SkitEntraSync::Synchronizer.new.run(trigger: 'manual', approved_digest: params[:digest].to_s, user_id: current_user.id)
     render json: run_attributes(run)
   end
 

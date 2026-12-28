@@ -9,7 +9,8 @@ Zammad package that assigns roles based on Microsoft Entra ID security groups.
 - One Entra security group for full access (RW) and one for read access (RO) per Zammad group. Members become agents.
 - Optional group for administrators.
 - Overview of the current access compared with Entra, with CSV export.
-- Preview, one-time approval of every changed mapping and a stop on mass revocation.
+- Shows all changes before they are applied, manually once or automatically at an interval.
+- Every changed mapping needs a manual check first. Mass revocations stop the automatic synchronization.
 - Log of all changes.
 - Read-only access to Entra (`GroupMember.Read.All`), sign-in with a certificate.
 - Accounts without a Microsoft link, such as a local emergency administrator, are never changed.

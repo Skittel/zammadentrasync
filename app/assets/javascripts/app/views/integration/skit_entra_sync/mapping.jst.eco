@@ -4,7 +4,7 @@
     <thead><tr><th width="30%">Name<th width="70%">Value</thead>
     <tbody>
       <tr>
-        <td class="settings-list-row-control">Active
+        <td class="settings-list-row-control">Automatic synchronization
         <td class="settings-list-row-control">
           <div class="zammad-switch zammad-switch--small js-switch">
             <input type="checkbox" id="skit-entra-sync-switch" <% if @state.enabled: %>checked<% end %>>
@@ -57,5 +57,4 @@
   </table>
 
   <button type="submit" class="btn btn--primary">Save</button>
-  <button type="button" class="btn js-sync">Sync now</button>
 </form>

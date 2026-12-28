@@ -1,5 +1,5 @@
-<p>Shows all changes of the next synchronization. Nothing is changed by the preview.</p>
-<p><button type="button" class="btn btn--primary js-preview">Run preview</button></p>
+<p>First check what would change, then apply it. The check itself changes nothing. The automatic synchronization on the Mapping tab does not have to be active.</p>
+<p><button type="button" class="btn btn--primary js-check">Check for changes</button></p>
 <% if @result: %>
   <% for violation in @result.violations: %>
     <div class="alert <% if violation.approvable: %>alert--warning<% else: %>alert--danger<% end %>" role="alert"><%= violation.message %></div>
@@ -20,10 +20,9 @@
       <p>These users keep exactly the same access. Their direct permissions are replaced by the synchronization.</p>
       <%- App.view('integration/skit_entra_sync/users')(users: @converted, describe: @describe) %>
     <% end %>
-    <% if !@enabled: %>
-      <p>Activate the synchronization on the Mapping tab to apply these changes.</p>
-    <% else if !@blocked: %>
-      <button type="button" class="btn btn--danger js-approve">Approve and apply</button>
+    <% if !@blocked: %>
+      <p><% if @enabled: %>The automatic synchronization is active and continues with this mapping.<% else: %>The automatic synchronization is off. The changes are applied once, later changes in Entra are not.<% end %></p>
+      <button type="button" class="btn btn--danger js-apply">Apply these changes once</button>
     <% end %>
   <% end %>
 <% end %>

@@ -26,7 +26,7 @@ module SkitEntraSync
     def mapping_changed(plans)
       return if @mapping_approved || plans.none?(&:changed?)
 
-      Violation.new(code: 'approval_required', approvable: true, message: 'The mapping was changed. Please check the preview and approve it once.')
+      Violation.new(code: 'approval_required', approvable: true, message: 'The mapping is new or was changed. Please check and apply the changes once on the Synchronize tab.')
     end
 
     def mass_revocation(plans)

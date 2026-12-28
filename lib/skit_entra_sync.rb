@@ -2,7 +2,7 @@
 
 # Synchronizes Microsoft Entra ID security group memberships to Zammad permissions.
 module SkitEntraSync
-  VERSION = '0.0.6'
+  VERSION = '0.0.7'
 
   # Access given to a Zammad ticket group. RW wins if a user is in both groups.
   LEVELS = {

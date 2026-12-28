@@ -1,4 +1,4 @@
-<p>Shows who has access to each Zammad group today. Use it to fill your groups in Entra until the preview shows no more access changes. Zammad cannot change anything in Entra.</p>
+<p>Shows who has access to each Zammad group today. Use it to fill your groups in Entra until the Synchronize tab shows no more access changes. Zammad cannot change anything in Entra.</p>
 <% if @error: %>
   <div class="alert alert--warning" role="alert">Not compared with Entra: <%= @error %></div>
 <% end %>

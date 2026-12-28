@@ -154,6 +154,35 @@ class SyncIntegrationTest < Minitest::Test
     assert_equal ['Customer'], role_names(ben)
   end
 
+  def test_outdated_check_is_rejected_even_if_the_mapping_is_approved
+    user('anna')
+    ben = user('ben')
+    map(@sales, 'rw', E[:a], 'anna')
+    approve
+    digest = synchronizer.preview.digest
+    @client.members[E[:a]] << oid('ben')
+
+    assert_equal 'blocked', sync(digest:).status
+    assert_equal ['Customer'], role_names(ben)
+    assert_equal 'ok', approve.status
+    assert access?(ben, @sales, 'full')
+  end
+
+  def test_applied_once_the_automatic_synchronization_can_continue
+    Setting.set('skit_entra_sync_integration', false)
+    anna = user('anna')
+    map(@sales, 'rw', E[:a], 'anna')
+
+    assert_equal 'ok', approve.status
+    assert access?(anna, @sales, 'full')
+    @client.members[E[:a]] = []
+    SkitEntraSync::Synchronizer.scheduled_run
+
+    assert access?(anna, @sales, 'full')
+    assert_equal 'ok', sync.status
+    refute access?(anna, @sales, 'read')
+  end
+
   def test_mass_revocation_stops_until_approved
     names = Array.new(6) { |index| "user#{index}" }
     users = names.map { |name| user(name) }
@@ -384,7 +413,7 @@ class ApiIntegrationTest < Minitest::Test
   def test_invalid_input_is_rejected
     assert_equal 422, call(@admin, :put, '/connection', { tenant_id: 'common', client_id: 'x' }).status
     assert_equal 422, call(@admin, :put, '/mappings', { interval_minutes: 1, groups: [] }).status
-    Setting.set('skit_entra_sync_integration', false)
+    Setting.set('skit_entra_sync_integration', true)
     assert_equal 422, call(@admin, :post, '/sync', {}).status
   end
 end

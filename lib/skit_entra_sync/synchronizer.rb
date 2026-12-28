@@ -79,13 +79,16 @@ module SkitEntraSync
     def admin_managed? = @connection.admin_group_id.present?
 
     def synchronize(record, approved_digest)
-      result  = preview
-      blocked = result.violations.reject { |violation| violation.approvable && approved_digest == result.digest }
+      result = preview
+      # Never apply anything the administrator has not seen.
+      if approved_digest && approved_digest != result.digest
+        return record.update!(status: 'blocked', message: 'The data has changed since the check. Please check the changes again.', finished_at: Time.zone.now)
+      end
+
+      blocked = result.violations.reject { |violation| violation.approvable && approved_digest }
 
       if blocked.any?
-        messages = blocked.map(&:message)
-        messages << 'The data has changed since the preview. Please check it again.' if approved_digest && approved_digest != result.digest
-        return record.update!(status: 'blocked', message: messages.join(' '), finished_at: Time.zone.now)
+        return record.update!(status: 'blocked', message: blocked.map(&:message).join(' '), finished_at: Time.zone.now)
       end
 
       @connection.update!(approved_signature: signature) if @connection.approved_signature != signature

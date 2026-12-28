@@ -4,7 +4,7 @@ class SkitEntraSync extends App.Controller
     { key: 'connection', name: 'Connection' }
     { key: 'mapping',    name: 'Mapping' }
     { key: 'access',     name: 'Current access' }
-    { key: 'preview',    name: 'Preview' }
+    { key: 'synchronize', name: 'Synchronize' }
     { key: 'log',        name: 'Log' }
   ]
 
@@ -28,7 +28,7 @@ class SkitEntraSync extends App.Controller
       connection: new ConnectionTab(el: @$('.js-pane-connection'), parent: @)
       mapping:    new MappingTab(el: @$('.js-pane-mapping'), parent: @)
       access:     new AccessTab(el: @$('.js-pane-access'), parent: @)
-      preview:    new PreviewTab(el: @$('.js-pane-preview'), parent: @)
+      synchronize: new SynchronizeTab(el: @$('.js-pane-synchronize'), parent: @)
       log:        new LogTab(el: @$('.js-pane-log'), parent: @)
     @show('connection')
 
@@ -130,7 +130,6 @@ class MappingTab extends App.Controller
   events:
     'change .js-switch input': 'toggle'
     'submit form':             'save'
-    'click .js-sync':          'sync'
     'click .js-reload':        'reload'
     'input .js-filter':        'applyFilter'
     'keydown .js-filter':      'ignoreEnter'
@@ -235,16 +234,6 @@ class MappingTab extends App.Controller
       @parent.success('Mapping saved.')
     )
 
-  sync: (e) =>
-    e.preventDefault()
-    done = @parent.busy($(e.currentTarget), 'Synchronizing…')
-    @parent.request('POST', '/sync', {}, (run) =>
-      if run.status is 'ok'
-        @parent.success("Synchronization finished, #{run.changed_users} users changed.")
-      else
-        @parent.showError(run.message)
-    , done)
-
 class AccessTab extends App.Controller
   events:
     'click .js-refresh':  'refresh'
@@ -285,45 +274,52 @@ class AccessTab extends App.Controller
       csvUrl:    "#{@apiPath}/integration/skit_entra_sync/access?csv=true"
     )
 
-class PreviewTab extends App.Controller
+# Shows the changes first. Only a plan that was shown can be applied.
+class SynchronizeTab extends App.Controller
   events:
-    'click .js-preview': 'preview'
-    'click .js-approve': 'approve'
+    'click .js-check': 'check'
+    'click .js-apply': 'confirm'
 
   constructor: ->
     super
     @render()
 
+  # The mapping or the switch may have been changed on another tab.
   shown: =>
-    @render() if !@result
+    @result = undefined
+    @render()
 
   render: =>
-    @html App.view('integration/skit_entra_sync/preview')(
-      result:  @result
-      changed:   _.filter(@result?.users || [], (user) -> user.access_changed || _.contains(user.notices, 'ambiguous_identity'))
-      converted: _.filter(@result?.users || [], (user) -> !user.access_changed && !_.isEmpty(user.changes))
-      enabled: @parent.state.enabled
-      blocked: @result && _.some(@result.violations, (item) -> !item.approvable)
-      describe: SkitEntraSync.describe
+    users = @result?.users || []
+    @html App.view('integration/skit_entra_sync/synchronize')(
+      result:    @result
+      changed:   _.filter(users, (user) -> user.access_changed || _.contains(user.notices, 'ambiguous_identity'))
+      converted: _.filter(users, (user) -> !user.access_changed && !_.isEmpty(user.changes))
+      enabled:   @parent.state.enabled
+      blocked:   @result && _.some(@result.violations, (item) -> !item.approvable)
+      describe:  SkitEntraSync.describe
     )
 
-  preview: (e) =>
+  check: (e) =>
     e.preventDefault()
-    done = @parent.busy($(e.currentTarget), 'Calculating…')
+    done = @parent.busy($(e.currentTarget), 'Checking…')
     @parent.request('POST', '/preview', {}, (result) =>
       @result = result
       @render()
     , done)
 
-  approve: (e) =>
+  confirm: (e) =>
     e.preventDefault()
+    users   = _.filter(@result.users, (user) -> !_.isEmpty(user.changes))
+    revoked = _.where(users, revoked: true)
     new App.ControllerConfirm(
-      message:   'Apply all changes shown in the preview now?'
+      message:   "Apply the changes now? Users changed: #{users.length}. Users losing access: #{revoked.length}."
       callback:  @apply
       container: @el.closest('.content')
     )
 
   apply: =>
+    done = @parent.busy(@$('.js-apply'), 'Applying…')
     @parent.request('POST', '/sync', { digest: @result.digest }, (run) =>
       @result = undefined
       @render()
@@ -331,7 +327,7 @@ class PreviewTab extends App.Controller
         @parent.success("Synchronization finished, #{run.changed_users} users changed.")
       else
         @parent.showError(run.message)
-    )
+    , done)
 
 class LogTab extends App.Controller
   events:
