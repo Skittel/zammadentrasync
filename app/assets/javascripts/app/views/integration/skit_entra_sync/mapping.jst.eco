@@ -26,6 +26,13 @@
     <div class="alert alert--info" role="alert">The Entra groups are not loaded yet. Please set up and test the connection. <a href="#" class="js-reload">Load groups</a></div>
   <% end %>
   <p>RW grants full access, RO allows reading and shows the tickets in overviews. RW wins for members of both groups. All members automatically become agents. Nested groups are included.</p>
+  <% if @groupsLoaded: %>
+    <div class="form-group">
+      <label for="skit-entra-sync-filter">Filter Entra groups</label>
+      <input type="text" id="skit-entra-sync-filter" class="form-control form-control--small js-filter" value="<%= @filter %>" placeholder="Part of the group name, e.g. ticket_" autocomplete="off">
+      <p class="help-text"><span class="js-filterCount"></span> The filter applies to all dropdowns on this page. Selected groups always stay visible.</p>
+    </div>
+  <% end %>
   <table class="settings-list" style="width: 100%;">
     <thead><tr><th width="30%">Zammad group<th width="35%">Entra group for RW<th width="35%">Entra group for RO</thead>
     <tbody>

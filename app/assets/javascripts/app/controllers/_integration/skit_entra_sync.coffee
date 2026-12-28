@@ -132,6 +132,8 @@ class MappingTab extends App.Controller
     'submit form':             'save'
     'click .js-sync':          'sync'
     'click .js-reload':        'reload'
+    'input .js-filter':        'applyFilter'
+    'keydown .js-filter':      'ignoreEnter'
 
   constructor: ->
     super
@@ -161,17 +163,43 @@ class MappingTab extends App.Controller
       state:        @parent.state
       admin:        admin
       groupsLoaded: !!@parent.entraGroups
+      filter:       @filter || ''
       entraOptions:  @entraOptions
       intervalLabel: @intervalLabel
     )
+    @showFilterCount()
 
-  # A selected group that is missing in Entra stays visible.
+  matchesFilter: (group) =>
+    group.name.toLowerCase().indexOf((@filter || '').trim().toLowerCase()) isnt -1
+
+  # A selected group stays visible, even if it does not match the filter or is missing in Entra.
   entraOptions: (selected) =>
-    groups = @parent.entraGroups || []
-    return groups if !selected || _.findWhere(groups, id: selected.id)
-    label = selected.name || selected.id
-    label = "#{label} (not found in Entra)" if @parent.entraGroups
-    [{ id: selected.id, name: label }].concat(groups)
+    all    = @parent.entraGroups || []
+    groups = _.filter(all, (group) => group.id is selected?.id || @matchesFilter(group))
+    return groups if !selected || _.findWhere(all, id: selected.id)
+    name  = selected.name || selected.id
+    label = if @parent.entraGroups then "#{name} (not found in Entra)" else name
+    [{ id: selected.id, name: name, label: label }].concat(groups)
+
+  # Only replaces the options, so selections that are not saved yet are kept.
+  applyFilter: (e) =>
+    @filter = $(e.currentTarget).val()
+    @$('.js-rw, .js-ro, [name=admin_group]').each((index, element) =>
+      select   = $(element)
+      selected = @selected(select)
+      options  = App.view('integration/skit_entra_sync/select')(css: '', name: undefined, selected: selected, groups: @entraOptions(selected))
+      select.html($(options).html())
+      select.val(selected?.id || '')
+    )
+    @showFilterCount()
+
+  showFilterCount: =>
+    all = @parent.entraGroups || []
+    @$('.js-filterCount').text("#{_.filter(all, @matchesFilter).length} of #{all.length} groups shown.")
+
+  # Enter in the filter must not save the mapping.
+  ignoreEnter: (e) ->
+    e.preventDefault() if e.key is 'Enter'
 
   intervalLabel: (minutes) ->
     return "#{minutes} minutes" if minutes < 60

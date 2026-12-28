@@ -1,6 +1,6 @@
 <select class="form-control form-control--small <%= @css %>" <% if @name: %>name="<%= @name %>"<% end %>>
   <option value="">– not active –</option>
   <% for group in @groups: %>
-    <option value="<%= group.id %>" data-name="<%= group.name %>" <% if @selected && @selected.id is group.id: %>selected<% end %>><%= group.name %></option>
+    <option value="<%= group.id %>" data-name="<%= group.name %>" <% if @selected && @selected.id is group.id: %>selected<% end %>><%= group.label || group.name %></option>
   <% end %>
 </select>
