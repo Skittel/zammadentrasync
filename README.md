@@ -2,7 +2,7 @@
 
 Zammad package that assigns roles based on Microsoft Entra ID security groups.
 
-**Status: in development, not released yet.**
+**Version 1.0.0**, tested with Zammad 7.3.
 
 ## Features
 
@@ -17,9 +17,16 @@ Zammad package that assigns roles based on Microsoft Entra ID security groups.
 
 Setup guide: https://wiki.skit.center/books/zammad-entrasync-pub/page/setup-guide
 
-## Build
+## Install
+
+Back up Zammad first. Build the package (Ruby 3 or later), then install it on a package installation of Zammad as root. The restart interrupts Zammad for a short time.
 
     ruby bin/build    # creates build/skit_entra_sync-<version>.zpm
+    zammad run rake zammad:package:install /path/to/skit_entra_sync-<version>.zpm
+    zammad run rake zammad:package:post_install
+    systemctl restart zammad
+
+The same steps install an update. Afterwards open **Admin → System → Integrations → Microsoft Entra ID Sync**.
 
 ## Tests
 
