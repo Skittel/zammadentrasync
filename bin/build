@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Builds the installable package: bin/build [target directory]
+require 'base64'
+require 'fileutils'
+require 'json'
+require 'time'
+require_relative '../lib/skit_entra_sync'
+
+root   = File.expand_path('..', __dir__)
+target = File.expand_path(ARGV[0] || 'build', root)
+files  = Dir.chdir(root) { Dir['{app,config,db,lib}/**/*'].select { |path| File.file?(path) }.sort }
+
+package = {
+  name:      'SkitEntraSync',
+  version:   SkitEntraSync::VERSION,
+  vendor:    'SKIT',
+  license:   'AGPL-3.0',
+  url:       'https://wiki.skit.center/books/zammad-entrasync-pub',
+  buildhost: 'local',
+  builddate: Time.now.utc.iso8601,
+  files:     files.map do |path|
+    { location: path, permission: '644', encode: 'base64', content: Base64.strict_encode64(File.binread(File.join(root, path))) }
+  end,
+}
+
+FileUtils.mkdir_p(target)
+file = File.join(target, "skit_entra_sync-#{SkitEntraSync::VERSION}.zpm")
+File.write(file, JSON.pretty_generate(package))
+puts file

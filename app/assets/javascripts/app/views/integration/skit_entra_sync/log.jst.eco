@@ -1,0 +1,27 @@
+<p>The last 50 synchronizations. Entries are deleted after 90 days.</p>
+<p>
+  <button type="button" class="btn js-refresh">Refresh</button>
+  <label class="inline-label"><input type="checkbox" class="js-all" <% if @all: %>checked<% end %>> Show runs without changes</label>
+</p>
+<% if _.isEmpty(@runs): %>
+  <table class="settings-list settings-list--stretch settings-list--placeholder"><thead><tr><th>No entries</table>
+<% else: %>
+  <table class="settings-list" style="width: 100%;">
+    <thead><tr><th width="20%">Time<th width="15%">Status<th width="25%">User<th width="40%">Changes</thead>
+    <tbody>
+    <% for run in @runs: %>
+      <tr>
+        <td class="settings-list-row-control"><%- @Ttimestamp(run.created_at) %><br><small><%= run.trigger %></small>
+        <td class="settings-list-row-control"><%= run.status %>
+        <td class="settings-list-row-control" colspan="2"><%= run.message || "#{run.changed_users} users changed" %>
+      <% for event in run.events: %>
+        <tr>
+          <td class="settings-list-row-control">
+          <td class="settings-list-row-control"><%= event.status %>
+          <td class="settings-list-row-control"><%= event.name %><br><small><%= event.login %></small>
+          <td class="settings-list-row-control"><%- App.view('integration/skit_entra_sync/changes')(changes: event.changes, describe: @describe) %><% if event.message: %><%= event.message %><% end %>
+      <% end %>
+    <% end %>
+    </tbody>
+  </table>
+<% end %>

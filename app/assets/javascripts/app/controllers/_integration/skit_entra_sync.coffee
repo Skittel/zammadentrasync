@@ -1,0 +1,351 @@
+# The interface of this package is English by design, so texts are not translated.
+class SkitEntraSync extends App.Controller
+  tabs: [
+    { key: 'connection', name: 'Connection' }
+    { key: 'mapping',    name: 'Mapping' }
+    { key: 'access',     name: 'Current access' }
+    { key: 'preview',    name: 'Preview' }
+    { key: 'log',        name: 'Log' }
+  ]
+
+  events:
+    'click .js-tab': 'switchTab'
+
+  constructor: ->
+    super
+    @title 'Microsoft Entra ID Sync', true
+    @load()
+
+  load: =>
+    @request('GET', '', undefined, (data) =>
+      @state = data
+      @render()
+    )
+
+  render: =>
+    @html App.view('integration/skit_entra_sync/index')(tabs: @tabs, version: @state.version)
+    @controllers =
+      connection: new ConnectionTab(el: @$('.js-pane-connection'), parent: @)
+      mapping:    new MappingTab(el: @$('.js-pane-mapping'), parent: @)
+      access:     new AccessTab(el: @$('.js-pane-access'), parent: @)
+      preview:    new PreviewTab(el: @$('.js-pane-preview'), parent: @)
+      log:        new LogTab(el: @$('.js-pane-log'), parent: @)
+    @show('connection')
+
+  switchTab: (e) =>
+    e.preventDefault()
+    @show($(e.currentTarget).data('key'))
+
+  show: (key) =>
+    return if !@controllers
+    return if !key || !@controllers[key]
+    @$('.js-tab').parent().removeClass('active')
+    @$(".js-tab[data-key='#{key}']").parent().addClass('active')
+    @$('.tab-pane').removeClass('active')
+    @$(".js-pane-#{key}").addClass('active')
+    @controllers[key].shown?()
+
+  request: (type, path, data, success, always) =>
+    @ajax(
+      id:          "skit_entra_sync_#{type}_#{path}"
+      type:        type
+      url:         "#{@apiPath}/integration/skit_entra_sync#{path}"
+      data:        if data then JSON.stringify(data) else undefined
+      processData: true
+      success:     (result) ->
+        success(result)
+        always?()
+      error:       (xhr, status) =>
+        always?()
+        return if status is 'abort'
+        details = xhr.responseJSON || {}
+        @showError(details.error_human || details.error || 'The request failed.')
+    )
+
+  showError: (message) =>
+    new App.ControllerErrorModal(
+      message:   message
+      container: @el.closest('.content')
+    )
+
+  success: (message) ->
+    App.Event.trigger('notify', { type: 'success', msg: message })
+
+  # Disables a button while its request is running.
+  busy: (button, text) ->
+    label = button.text()
+    button.prop('disabled', true).text(text)
+    -> button.prop('disabled', false).text(label)
+
+class ConnectionTab extends App.Controller
+  events:
+    'submit form':           'save'
+    'click .js-certificate': 'createCertificate'
+    'click .js-test':        'test'
+
+  constructor: ->
+    super
+    @render()
+
+  render: =>
+    @html App.view('integration/skit_entra_sync/connection')(
+      connection:  @parent.state.connection
+      downloadUrl: "#{@apiPath}/integration/skit_entra_sync/certificate"
+      guideUrl:    'https://wiki.skit.center/books/zammad-entrasync-pub/page/setup-guide'
+    )
+
+  save: (e) =>
+    e.preventDefault()
+    @parent.request('PUT', '/connection', @formParam(e.target), (data) =>
+      @parent.state = data
+      @parent.entraGroups = undefined
+      @render()
+      @parent.success('Connection saved.')
+    )
+
+  createCertificate: (e) =>
+    e.preventDefault()
+    create = =>
+      @parent.request('POST', '/certificate', {}, (data) =>
+        @parent.state = data
+        @render()
+      )
+    return create() if !@parent.state.connection.certificate
+    new App.ControllerConfirm(
+      message:   'The current certificate stops working immediately. The new one has to be uploaded to Entra. Continue?'
+      callback:  create
+      container: @el.closest('.content')
+    )
+
+  test: (e) =>
+    e.preventDefault()
+    done = @parent.busy($(e.currentTarget), 'Testing…')
+    @$('.js-testResult').empty()
+    @parent.request('GET', '/entra_groups', undefined, (groups) =>
+      @parent.entraGroups = groups
+      @$('.js-testResult').html App.view('integration/skit_entra_sync/test_result')(count: groups.length)
+    , done)
+
+class MappingTab extends App.Controller
+  events:
+    'change .js-switch input': 'toggle'
+    'submit form':             'save'
+    'click .js-sync':          'sync'
+    'click .js-reload':        'reload'
+
+  constructor: ->
+    super
+    @render()
+
+  shown: =>
+    @loadGroups() if !@parent.entraGroups && @parent.state.connection.certificate && @parent.state.connection.client_id
+    @render() if @renderedGroups isnt @parent.entraGroups
+
+  loadGroups: =>
+    return if @loading
+    @loading = true
+    @parent.request('GET', '/entra_groups', undefined, (groups) =>
+      @parent.entraGroups = groups
+      @render()
+    , => @loading = false)
+
+  reload: (e) =>
+    e.preventDefault()
+    @loadGroups()
+
+  render: =>
+    @renderedGroups = @parent.entraGroups
+    connection = @parent.state.connection
+    admin = { id: connection.admin_group_id, name: connection.admin_group_name } if connection.admin_group_id
+    @html App.view('integration/skit_entra_sync/mapping')(
+      state:        @parent.state
+      admin:        admin
+      groupsLoaded: !!@parent.entraGroups
+      entraOptions:  @entraOptions
+      intervalLabel: @intervalLabel
+    )
+
+  # A selected group that is missing in Entra stays visible.
+  entraOptions: (selected) =>
+    groups = @parent.entraGroups || []
+    return groups if !selected || _.findWhere(groups, id: selected.id)
+    label = selected.name || selected.id
+    label = "#{label} (not found in Entra)" if @parent.entraGroups
+    [{ id: selected.id, name: label }].concat(groups)
+
+  intervalLabel: (minutes) ->
+    return "#{minutes} minutes" if minutes < 60
+    return '1 hour' if minutes is 60
+    "#{minutes / 60} hours"
+
+  toggle: (e) =>
+    enabled = $(e.currentTarget).prop('checked')
+    @parent.request('PUT', '/state', { enabled: enabled }, (data) =>
+      @parent.state.enabled = data.enabled
+      @parent.success(if data.enabled then 'Synchronization activated.' else 'Synchronization deactivated. Existing access is kept.')
+    )
+
+  selected: (select) =>
+    id = select.val()
+    return null if !id
+    known = _.findWhere(@parent.entraGroups || [], id: id)
+    { id: id, name: known?.name || select.find('option:selected').data('name') }
+
+  save: (e) =>
+    e.preventDefault()
+    data =
+      interval_minutes: @$('[name=interval_minutes]').val()
+      admin_group:      @selected(@$('[name=admin_group]'))
+      groups:           _.map(@$('.js-group'), (row) =>
+        id: $(row).data('id')
+        rw: @selected($(row).find('.js-rw'))
+        ro: @selected($(row).find('.js-ro'))
+      )
+    @parent.request('PUT', '/mappings', data, (result) =>
+      @parent.state = result
+      @render()
+      @parent.success('Mapping saved.')
+    )
+
+  sync: (e) =>
+    e.preventDefault()
+    done = @parent.busy($(e.currentTarget), 'Synchronizing…')
+    @parent.request('POST', '/sync', {}, (run) =>
+      if run.status is 'ok'
+        @parent.success("Synchronization finished, #{run.changed_users} users changed.")
+      else
+        @parent.showError(run.message)
+    , done)
+
+class AccessTab extends App.Controller
+  events:
+    'click .js-refresh':  'refresh'
+    'change .js-section': 'filter'
+    'change .js-open':    'filter'
+
+  shown: =>
+    @load() if !@data
+
+  refresh: (e) =>
+    e.preventDefault()
+    @load()
+
+  load: =>
+    @html('<p>Loading…</p>')
+    @parent.request('GET', '/access', undefined, (data) =>
+      @data = data
+      @render()
+    )
+
+  filter: =>
+    @section  = @$('.js-section').val()
+    @openOnly = @$('.js-open').prop('checked')
+    @render()
+
+  render: =>
+    sections = _.map(@data.sections, (section, index) =>
+      rows = section.rows
+      rows = _.reject(rows, (row) -> row.status is 'matches') if @openOnly
+      { index: "#{index}", name: section.name, mapped: section.mapped, total: section.rows.length, rows: rows }
+    )
+    @html App.view('integration/skit_entra_sync/access')(
+      error:     @data.error_message
+      all:       sections
+      sections:  if @section then _.where(sections, index: @section) else sections
+      section:   @section
+      openOnly:  @openOnly
+      csvUrl:    "#{@apiPath}/integration/skit_entra_sync/access?csv=true"
+    )
+
+class PreviewTab extends App.Controller
+  events:
+    'click .js-preview': 'preview'
+    'click .js-approve': 'approve'
+
+  constructor: ->
+    super
+    @render()
+
+  shown: =>
+    @render() if !@result
+
+  render: =>
+    @html App.view('integration/skit_entra_sync/preview')(
+      result:  @result
+      changed:   _.filter(@result?.users || [], (user) -> user.access_changed || _.contains(user.notices, 'ambiguous_identity'))
+      converted: _.filter(@result?.users || [], (user) -> !user.access_changed && !_.isEmpty(user.changes))
+      enabled: @parent.state.enabled
+      blocked: @result && _.some(@result.violations, (item) -> !item.approvable)
+      describe: SkitEntraSync.describe
+    )
+
+  preview: (e) =>
+    e.preventDefault()
+    done = @parent.busy($(e.currentTarget), 'Calculating…')
+    @parent.request('POST', '/preview', {}, (result) =>
+      @result = result
+      @render()
+    , done)
+
+  approve: (e) =>
+    e.preventDefault()
+    new App.ControllerConfirm(
+      message:   'Apply all changes shown in the preview now?'
+      callback:  @apply
+      container: @el.closest('.content')
+    )
+
+  apply: =>
+    @parent.request('POST', '/sync', { digest: @result.digest }, (run) =>
+      @result = undefined
+      @render()
+      if run.status is 'ok'
+        @parent.success("Synchronization finished, #{run.changed_users} users changed.")
+      else
+        @parent.showError(run.message)
+    )
+
+class LogTab extends App.Controller
+  events:
+    'click .js-refresh': 'refresh'
+    'change .js-all':    'refresh'
+
+  shown: =>
+    @load()
+
+  refresh: (e) =>
+    e.preventDefault()
+    @all = @$('.js-all').prop('checked')
+    @load()
+
+  load: =>
+    @parent.request('GET', "/runs?all=#{!!@all}", undefined, (runs) =>
+      @html App.view('integration/skit_entra_sync/log')(runs: runs, all: @all, describe: SkitEntraSync.describe)
+    )
+
+SkitEntraSync.describe = (change) ->
+  add = change.action is 'add'
+  switch change.type
+    when 'admin' then text = 'Admin role'
+    when 'agent' then text = 'Agent role'
+    when 'group' then text = "#{change.group}: #{change.level.toUpperCase()}"
+    when 'direct' then text = "#{change.group}: direct permission (#{change.access.join(', ')})"
+  text += " via #{change.entra_group}" if change.entra_group
+  { add: add, text: text }
+
+class State
+  @current: ->
+    App.Setting.get('skit_entra_sync_integration')
+
+App.Config.set(
+  'IntegrationSkitEntraSync'
+  {
+    name: 'Microsoft Entra ID Sync'
+    target: '#system/integration/skit_entra_sync'
+    description: 'Assign permissions based on Microsoft Entra ID security groups.'
+    controller: SkitEntraSync
+    state: State
+    permission: ['admin.integration.skit_entra_sync']
+  }
+  'NavBarIntegrations'
+)

@@ -1,0 +1,41 @@
+<p>Shows who has access to each Zammad group today. Use it to fill your groups in Entra until the preview shows no more access changes. Zammad cannot change anything in Entra.</p>
+<% if @error: %>
+  <div class="alert alert--warning" role="alert">Not compared with Entra: <%= @error %></div>
+<% end %>
+<p>
+  <button type="button" class="btn js-refresh">Refresh</button>
+  <a class="btn btn--primary" href="<%= @csvUrl %>" data-type="attachment" download>Export CSV</a>
+</p>
+<table class="settings-list" style="width: 100%;">
+  <tbody>
+    <tr>
+      <td class="settings-list-control-cell" width="50%">
+        <select class="form-control form-control--small js-section">
+          <option value="">All groups</option>
+          <% for section in @all: %>
+            <option value="<%= section.index %>" <% if section.index is @section: %>selected<% end %>><%= section.name %> (<%= section.total %>)</option>
+          <% end %>
+        </select>
+      <td class="settings-list-row-control"><label class="inline-label"><input type="checkbox" class="js-open" <% if @openOnly: %>checked<% end %>> Hide matching users</label>
+  </tbody>
+</table>
+<% for section in @sections: %>
+  <h2><%= section.name %> <small><% if section.mapped: %>compared with Entra<% else: %>no Entra group compared<% end %></small></h2>
+  <% if _.isEmpty(section.rows): %>
+    <p>No entries</p>
+  <% else: %>
+    <table class="settings-list" style="width: 100%;">
+      <thead><tr><th width="35%">User<th width="15%">Access today<th width="25%">Assigned by<th width="10%">Entra<th width="15%">Status</thead>
+      <tbody>
+      <% for row in section.rows: %>
+        <tr>
+          <td class="settings-list-row-control"><%= row.name %><br><small><%= row.email || row.login %></small>
+          <td class="settings-list-row-control"><%= row.access || '–' %>
+          <td class="settings-list-row-control"><%= row.sources.join(', ') %>
+          <td class="settings-list-row-control"><%= row.entra_access || '–' %>
+          <td class="settings-list-row-control"><%= row.status %>
+      <% end %>
+      </tbody>
+    </table>
+  <% end %>
+<% end %>

@@ -1,0 +1,36 @@
+<p>Zammad reads the members of your security groups from Microsoft Entra ID. It never changes anything in Entra.</p>
+<p><a href="<%= @guideUrl %>" target="_blank" rel="noopener noreferrer">Open the setup guide</a></p>
+
+<h2>1. App registration</h2>
+<form>
+  <table class="settings-list" style="width: 100%;">
+    <thead><tr><th width="30%">Name<th width="70%">Value</thead>
+    <tbody>
+      <tr>
+        <td class="settings-list-row-control">Directory (tenant) ID
+        <td class="settings-list-control-cell"><input type="text" class="form-control form-control--small" name="tenant_id" value="<%= @connection.tenant_id %>" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+      <tr>
+        <td class="settings-list-row-control">Application (client) ID
+        <td class="settings-list-control-cell"><input type="text" class="form-control form-control--small" name="client_id" value="<%= @connection.client_id %>" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+    </tbody>
+  </table>
+  <button type="submit" class="btn btn--primary">Save</button>
+</form>
+
+<h2>2. Certificate</h2>
+<% if @connection.certificate: %>
+  <p>Thumbprint: <code><%= @connection.certificate.thumbprint %></code><br>
+  Valid until: <%- @Tdate(@connection.certificate.expires_at) %></p>
+  <p>Download the certificate and upload it to the app registration in Entra. The private key stays in Zammad.</p>
+  <p>
+    <a class="btn btn--primary" href="<%= @downloadUrl %>" data-type="attachment" download>Download certificate</a>
+    <button type="button" class="btn js-certificate">Create new certificate</button>
+  </p>
+<% else: %>
+  <p>Zammad signs in to Microsoft with a certificate. No password or client secret is needed.</p>
+  <p><button type="button" class="btn btn--primary js-certificate">Create certificate</button></p>
+<% end %>
+
+<h2>3. Test</h2>
+<p><button type="button" class="btn btn--primary js-test" <% if !@connection.certificate || !@connection.client_id || !@connection.tenant_id: %>disabled<% end %>>Test connection</button></p>
+<div class="js-testResult"></div>

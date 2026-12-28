@@ -1,0 +1,4 @@
+<% for change in @changes: %>
+  <% item = @describe(change) %>
+  <div><strong><%= if item.add then '+' else '−' %></strong> <%= item.text %></div>
+<% end %>

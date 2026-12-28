@@ -4,41 +4,48 @@ module SkitEntraSync
   # Evaluates a complete plan before anything is written.
   class SafetyChecks
     # approvable: an administrator may release the plan despite this violation.
-    Violation = Data.define(:code, :approvable, :details)
+    Violation = Data.define(:code, :approvable, :message)
 
-    # admin_role_ids: all roles that grant administrator permissions
-    def initialize(admin_role_ids:, max_revoked_users: 5, max_revoked_percent: 20, percent_min_users: 10)
-      @admin_role_ids      = admin_role_ids
-      @max_revoked_users   = max_revoked_users
-      @max_revoked_percent = max_revoked_percent
-      @percent_min_users   = percent_min_users
+    MAX_REVOKED_USERS   = 5
+    MAX_REVOKED_PERCENT = 20
+    PERCENT_MIN_USERS   = 10
+
+    # admin_managed:     an admin group is configured
+    # mapping_approved:  the current mapping was already released in the preview
+    def initialize(admin_managed:, mapping_approved:)
+      @admin_managed    = admin_managed
+      @mapping_approved = mapping_approved
     end
 
-    # plans:              result of RolePlanner#plan for ALL users with relevant roles
-    # managed_user_count: number of accounts managed before this run
-    def violations(plans, managed_user_count:)
-      [mass_revocation(plans, managed_user_count), *admin_violations(plans)].compact
+    def violations(plans)
+      [mapping_changed(plans), mass_revocation(plans), admin_violation(plans)].compact
     end
 
     private
 
-    def mass_revocation(plans, managed_user_count)
-      revoked = plans.count { |plan| plan.removed.any? }
-      return if revoked.zero?
+    def mapping_changed(plans)
+      return if @mapping_approved || plans.none?(&:changed?)
 
-      percent = managed_user_count.positive? ? (revoked * 100.0 / managed_user_count) : 100.0
-      by_percent = managed_user_count >= @percent_min_users && percent >= @max_revoked_percent
-      return if revoked < @max_revoked_users && !by_percent
-
-      Violation.new(code: :mass_revocation, approvable: true, details: { revoked:, managed_user_count: })
+      Violation.new(code: 'approval_required', approvable: true, message: 'The mapping was changed. Please check the preview and approve it once.')
     end
 
-    def admin_violations(plans)
-      admins = plans.select { |plan| plan.active && (plan.after & @admin_role_ids).any? }
-      return [Violation.new(code: :no_admin_left, approvable: false, details: {})] if admins.empty?
-      return [] if admins.any?(&:protected)
+    def mass_revocation(plans)
+      managed = plans.count { |plan| plan.linked && (plan.before.agent || plan.before.admin || plan.before.grants.any?) }
+      revoked = plans.count(&:revoked?)
+      return if revoked.zero?
+      return if revoked < MAX_REVOKED_USERS && (managed < PERCENT_MIN_USERS || revoked * 100 < managed * MAX_REVOKED_PERCENT)
 
-      [Violation.new(code: :no_protected_admin, approvable: false, details: {})]
+      Violation.new(code: 'mass_revocation', approvable: true, message: "#{revoked} of #{managed} managed users would lose access.")
+    end
+
+    def admin_violation(plans)
+      return if !@admin_managed
+      return if plans.any? { |plan| plan.active && !plan.linked && plan.after.admin }
+
+      Violation.new(
+        code: 'no_emergency_admin', approvable: false,
+        message: 'There is no active administrator without a Microsoft link. Create a local emergency account with the Admin role first.'
+      )
     end
   end
 end

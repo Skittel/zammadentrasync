@@ -2,22 +2,33 @@
 
 Zammad package that assigns roles based on Microsoft Entra ID security groups.
 
-**Status: early development. There is no installable package yet.**
+**Status: in development, not released yet.**
 
-## Planned behaviour
+## Features
 
-- Agent and admin access are controlled by two separate security groups.
-- Further groups grant functional roles with ticket group permissions, only together with agent membership.
-- Leaving a group revokes the role with the next successful synchronization.
-- Preview mode, protected accounts and a stop on mass revocation.
+- One Entra security group for full access (RW) and one for read access (RO) per Zammad group. Members become agents.
+- Optional group for administrators.
+- Overview of the current access compared with Entra, with CSV export.
+- Preview, one-time approval of every changed mapping and a stop on mass revocation.
+- Log of all changes.
+- Read-only access to Entra (`GroupMember.Read.All`), sign-in with a certificate.
+- Accounts without a Microsoft link, such as a local emergency administrator, are never changed.
 
-Documentation: https://wiki.skit.center/books/zammad-entrasync-pub
+Setup guide: https://wiki.skit.center/books/zammad-entrasync-pub/page/setup-guide
+
+## Build
+
+    ruby bin/build    # creates build/skit_entra_sync-<version>.zpm
 
 ## Tests
 
-Ruby 3.4 and minitest are required. Zammad is not.
+Logic, Zammad is not required (Ruby 3.4 with the gems minitest and jwt):
 
     ruby -e 'Dir["./test/*_test.rb"].each { |f| require f }'
+
+Integration, inside a disposable Zammad 7.3 with the package installed. The database name must end with `_dev` or `_test`:
+
+    rails runner test/integration/sync_test.rb
 
 ## License
 

@@ -1,0 +1,29 @@
+<p>Shows all changes of the next synchronization. Nothing is changed by the preview.</p>
+<p><button type="button" class="btn btn--primary js-preview">Run preview</button></p>
+<% if @result: %>
+  <% for violation in @result.violations: %>
+    <div class="alert <% if violation.approvable: %>alert--warning<% else: %>alert--danger<% end %>" role="alert"><%= violation.message %></div>
+  <% end %>
+  <p><%= @result.user_count %> linked users checked.
+  <% if @result.pending_count: %><%= @result.pending_count %> group members have not signed in to Zammad yet.<% end %></p>
+  <% if _.isEmpty(@result.users): %>
+    <div class="alert alert--success" role="alert">Everything is up to date.</div>
+  <% else: %>
+    <% if _.isEmpty(@changed): %>
+      <div class="alert alert--success" role="alert">Entra matches the current access. Nobody gains or loses access.</div>
+    <% else: %>
+      <h2>Access changes (<%= @changed.length %>)</h2>
+      <%- App.view('integration/skit_entra_sync/users')(users: @changed, describe: @describe) %>
+    <% end %>
+    <% if !_.isEmpty(@converted): %>
+      <h2>Same access, only converted (<%= @converted.length %>)</h2>
+      <p>These users keep exactly the same access. Their direct permissions are replaced by the synchronization.</p>
+      <%- App.view('integration/skit_entra_sync/users')(users: @converted, describe: @describe) %>
+    <% end %>
+    <% if !@enabled: %>
+      <p>Activate the synchronization on the Mapping tab to apply these changes.</p>
+    <% else if !@blocked: %>
+      <button type="button" class="btn btn--danger js-approve">Approve and apply</button>
+    <% end %>
+  <% end %>
+<% end %>
